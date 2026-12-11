@@ -14,7 +14,25 @@
 
 
 </script>
-		<script type="text/javascript">// extra parameters to pass to New Relic 
+		<script type="text/javascript">// Get IP in case no appliance ID
+async function getPublicIP() {
+  try {
+    const response = await fetch('https://api.ipify.org?format=json');
+    if (!response.ok) {
+      throw new Error(`HTTP error: ${response.status}`);
+    }
+    const data = await response.json();
+    return data.ip;
+  } catch (error) {
+    console.error('Failed to fetch IP address:', error);
+    return null;
+  }
+}
+
+
+
+
+// extra parameters to pass to New Relic 
 function getParameterByName( name )
     {
     name = name.replace(/[\[]/,"\\\[").replace(/[\]]/,"\\\]");
@@ -37,6 +55,13 @@ if (applianceId.length > 0) {
     newrelic.setCustomAttribute('applianceName', applianceParentName);
 } else {
     /* get the IP Address of user */
+
+    getPublicIP().then(ip => {
+        newrelic.setCustomAttribute('applianceId', ip);
+        newrelic.setCustomAttribute('applianceName', ip);
+    });
+
+    /*
     jQuery(document).ready( function() {
         jQuery.getJSON("https://api.ipify.org?format=json",
             function (data) {
@@ -45,6 +70,7 @@ if (applianceId.length > 0) {
                 console.log("Appliance IP: "+data.ip);
             })
     });
+    */
 }
 if (document.domain == "dev.transitappliance.com") {
     newrelic.setCustomAttribute('applianceTier', 'development');
@@ -14556,6 +14582,28 @@ Date.prototype.setISO8601 = function(dString) {
 
 */
 
+function trReplaceQueryParam(url, paramName, newValue) {
+	const regified = paramName.replace("[","\\[").replace("]","\\]");
+	//console.log("parameter: "+paramName+", "+newValue);
+	//console.log("old url: "+url);
+	// Regex matches: ([?&])paramName=[^&]*
+	// ([?&]) captures the separator (? or &) so we can preserve it
+	var newUrl = "";
+	const regex = new RegExp(`([?&])${regified}=[^&]*`, 'i');
+	
+	// If the parameter exists, replace its value while retaining the separator ($1)
+	if (regex.test(url)) {
+		newUrl = url.replace(regex, `$1${paramName}=${newValue}`);
+	} else {
+		// If the parameter doesn't exist, append it properly
+		const separator = url.includes('?') ? '&' : '?';
+		newUrl = `${url}${separator}${paramName}=${newValue}`;
+	}
+	//console.log("new url: "+newUrl);
+	return newUrl;
+}
+
+
 function trLoader(hwid,url_fix) {
 
 	var test_config = false;
@@ -14889,12 +14937,31 @@ function trLoader(hwid,url_fix) {
 	function redirectTo(theurl) { 
 		if (typeof url_fix == "object") {
 
+			/*
 			var url = jQuery.jurlp(theurl.app_url);
 			url.query({"appl[id]":url_fix.id});
 			url.query({"option[nickname]":url_fix.nickname});
 			url.query({"option[parentname]":url_fix.parentname});
+			*/
+			if (typeof url_fix.id != "undefined") {
+				theurl.app_url = trReplaceQueryParam(theurl.app_url, "appl[id]", url_fix.id);
+			}
+			if (typeof url_fix.nickname != "undefined") {
+				theurl.app_url = trReplaceQueryParam(theurl.app_url, "option[nickname]", url_fix.nickname);
+			}
+			if (typeof url_fix.parentname != "undefined") {
+				theurl.app_url = trReplaceQueryParam(theurl.app_url, "option[parentname]", url_fix.parentname);
+			}
+			if (typeof url_fix.lat != "undefined") {
+				theurl.app_url = trReplaceQueryParam(theurl.app_url, "option[lat]", url_fix.lat);
+				//url.query({"option[lat]":url_fix.lat});
+			}
+			if (typeof url_fix.lng != "undefined") {
+				theurl.app_url = trReplaceQueryParam(theurl.app_url, "option[lng]", url_fix.lng);
+			}
 
-			window.location.replace(url.href); 	
+			//window.location.replace(url.href); 	
+			window.location.replace(theurl.app_url); 	
 		} else {
 			if (test_config) {
 				theurl.app_url = theurl.app_url.replace("appl[id]=MAC:","appl[id]=TEST:");
